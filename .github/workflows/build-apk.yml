@@ -4,9 +4,8 @@ name: Build Kun Muslim APK
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '**.zip'
-      - '.github/workflows/build-apk.yml'
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -19,19 +18,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find and Extract ZIP
+      - name: Find and extract ZIP
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
+          mkdir -p extracted
+          ZIP_FILE=$(find . -maxdepth 1 -iname "*.zip" -print -quit)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP file not found"
-            ls -la
+            echo "ERROR: ZIP file not found!"
             exit 1
           fi
 
           echo "Found ZIP: $ZIP_FILE"
-          mkdir extracted
           unzip -q "$ZIP_FILE" -d extracted
+
+      - name: Find Flutter project
+        run: |
+          PUBSPEC=$(find extracted -name pubspec.yaml -print -quit)
+
+          if [ -z "$PUBSPEC" ]; then
+            echo "ERROR: Flutter project not found in ZIP!"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PUBSPEC")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Project found: $PROJECT_DIR"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -43,33 +54,17 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          cache: true
 
-      - name: Build Android APK
-        id: build
-        run: |
-          PUBSPEC=$(find extracted -type f -name pubspec.yaml -print -quit)
+      - name: Install dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
 
-          if [ -z "$PUBSPEC" ]; then
-            echo "ERROR: pubspec.yaml not found"
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$PUBSPEC")
-          echo "Project directory: $PROJECT_DIR"
-
-          cd "$PROJECT_DIR"
-
-          flutter create --platforms=android --org com.kunmuslim .
-          flutter pub get
-          flutter build apk --release
-
-          echo "apk_path=$PROJECT_DIR/build/app/outputs/flutter-apk/app-release.apk" >> "$GITHUB_OUTPUT"
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: kun-muslim-release-apk
-          path: ${{ steps.build.outputs.apk_path }}
-          if-no-files-found: error
-          retention-days: 14
+          name: Kun-Muslim-APK
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
