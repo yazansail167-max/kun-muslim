@@ -1,0 +1,41 @@
+name: Build Kun Muslim APK
+
+on:
+  push:
+    paths:
+      - 'kun_muslim_android_build_ready.zip'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: unzip -q kun_muslim_android_build_ready.zip -d extracted
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Build APK
+        working-directory: extracted/kun_muslim_inspect
+        run: |
+          flutter create --platforms=android --org com.kunmuslim .
+          flutter pub get
+          flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kun-muslim-release-apk
+          path: extracted/kun_muslim_inspect/build/app/outputs/flutter-apk/app-release.apk
